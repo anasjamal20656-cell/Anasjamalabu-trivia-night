@@ -10,6 +10,7 @@ const INDEX = fs.readFileSync(path.join(__dirname, 'index.html'));
 
 const rooms = new Map();
 const token = () => crypto.randomBytes(12).toString('hex');
+const val = (n, d) => { n = Math.round(Number(n)); return Number.isFinite(n) && n >= 1 && n <= 100000 ? n : d; };
 const clean = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 
 function newCode() {
@@ -29,7 +30,7 @@ function validBoard(b) {
     if (!c || !Array.isArray(c.clues) || c.clues.length !== 5) return null;
     const name = clean(c.name, 28);
     if (!name) return null;
-    const clues = c.clues.map((x, i) => ({ v: ROWS[i], q: clean(x && x.q, 400), a: clean(x && x.a, 120) }));
+    const clues = c.clues.map((x, i) => ({ v: val(x && x.v, ROWS[i]), q: clean(x && x.q, 400), a: clean(x && x.a, 120) }));
     if (clues.some(x => !x.q || !x.a)) return null;
     cats.push({ name, clues });
   }
@@ -39,7 +40,7 @@ function validBoard(b) {
 function view(room, role) {
   const s = room.S;
   const v = {
-    code: room.code, phase: s.phase, cats: s.cats, vals: ROWS, used: s.used, cur: s.cur,
+    code: room.code, phase: s.phase, cats: s.cats, vals: room.board.cats.flatMap(c => c.clues.map(x => x.v)), used: s.used, cur: s.cur,
     round: s.round, buzzer: s.buzzer, locked: s.locked, answer: s.answer,
     players: Object.fromEntries(Object.entries(room.players).map(([id, p]) => [id, { name: p.name, score: p.score }]))
   };
@@ -73,7 +74,7 @@ function hostAction(room, b) {
       if (s.phase !== 'board' || !Number.isInteger(i) || i < 0 || i > 24 || s.used[i]) return 'Pick an unused clue.';
       const c = Math.floor(i / 5), r = i % 5;
       s.used[i] = true;
-      s.cur = { c, r, q: room.board.cats[c].clues[r].q, cat: s.cats[c], v: ROWS[r] };
+      s.cur = { c, r, q: room.board.cats[c].clues[r].q, cat: s.cats[c], v: room.board.cats[c].clues[r].v };
       s.phase = 'clue'; s.round++; s.locked = []; s.buzzer = null; s.answer = null;
       return null;
     }
@@ -96,6 +97,11 @@ function hostAction(room, b) {
     case 'back':
       if (s.phase !== 'reveal') return 'Not ready.';
       s.phase = 'board'; s.cur = null; s.buzzer = null; s.answer = null; s.locked = []; return null;
+    case 'setscore': {
+      const n = Math.round(Number(b.n));
+      if (!room.players[b.pid] || !Number.isFinite(n) || Math.abs(n) > 1000000) return 'Bad score.';
+      room.players[b.pid].score = n; return null;
+    }
     case 'adj': {
       const d = Number(b.d);
       if (!room.players[b.pid] || !Number.isFinite(d) || Math.abs(d) > 1000) return 'Bad adjustment.';
